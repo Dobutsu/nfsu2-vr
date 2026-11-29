@@ -28,8 +28,9 @@ Android-нюансы, которые нужно учесть: HIDAPI на Androi
 нужен хинт `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1` (иначе потеря фокуса отпускает USB и FFB падает).
 
 Шаги:
-- [ ] 1. Патч официального APK 0.7.2-dev нашей `libSDL2.so`: руль как game controller. **Собран 2026-11-29**
-      (`tools/nfsu2-wheel/build.sh` → `build/wheel/NFSU2VR-wheel.apk`), в игре не проверен.
+- [x] 1. Патч официального APK 0.7.2-dev нашей `libSDL2.so`: руль как game controller. **Проверен в игре 2026-11-29**
+      (`tools/nfsu2-wheel/build.sh` → `build/wheel/NFSU2VR-wheel.apk`): mode switch, `lg4ff ready`, `[VR] gamepad
+      connected: Logitech G923`, пользователь подтвердил «всё работает».
       Отличия от NFSU1: настройки из `NFSU2VR/vr-settings.ini`; лепестки на X/Y (в NFSU2 это upshift/downshift),
       правый стик не трогаем, он отвечает за действия карьеры. Передачи переключаются только при ручной коробке.
       Подпись не официальная: официальный APK придётся удалить, вместе с ним пропадут импортированные данные.
@@ -46,6 +47,12 @@ Android-нюансы, которые нужно учесть: HIDAPI на Androi
 - В плотных сценах GPU тратит 19-22 мс на main image и ~4 мс на отражения, примерно 40 render pass за кадр.
 - `NFSU2_VR_72FPS=1` переключает дисплей на 72 Гц, но кадр в 13,9 мс не укладывается.
 - Уже пробовали: fixed foveation (был регресс в меню), uniform reuse между глазами, load clears, single shader.
+
+Наш замер 2026-11-29 (релиз 0.7.2-dev как есть, 90 Гц): гонка **17-32 FPS**, GPU 30-49 мс/кадр, CPU draw 10-33 мс.
+Причина: все принятые автором оптимизации в релизе выключены (opt-in через `files/quest-env.txt`).
+`android/quest-env-fast.txt` включает их (multiview, foveation, specializations, bulk pushbuffer, 72 Гц); на шлеме
+записан, флаги подтверждены в логе, **замер в гонке ещё не сделан**. У автора с похожим набором: 27-75 FPS, ~45 в среднем.
+Следующие простые шаги: `NFSU2_VR_RESOLUTION=0.75` (1260x1320), QGO только CPU/GPU level (не разрешение).
 
 Направления (не проверены):
 - **Multiview** (`VK_KHR_multiview`): оба глаза за один проход, вдвое меньше CPU на draw calls и смены состояния.
