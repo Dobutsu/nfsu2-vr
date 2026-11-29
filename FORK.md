@@ -1,0 +1,57 @@
+# NFSU2 VR: наш форк
+
+Форк [DR-89/nfsu2-vr](https://github.com/DR-89/nfsu2-vr) (база `aa22e04`, 0.7.2-dev, 2026-11-10).
+Начат 2026-11-29.
+
+**Цели:**
+1. Руль Logitech G923 PS проводом к Quest 3: оси, педали, кнопки, FFB.
+2. Стабильные 72 FPS в гонках на Quest 3.
+
+## Почему этот форк, а не nfsu2-recompiled
+
+Сравнение от 2026-11-29. Android-рекомпайл PC-версии (codepdbh/nfsu2-recompiled) выдаёт 35-51 FPS **в моно** при
+1170×540 на Snapdragon 8 Gen 3. Его узкое место CPU: D3DX effect state и мост D3D9 → DXVK. Для VR пикселей нужно
+примерно в 9 раз больше, а draw calls вдвое, поэтому быстрее он не станет. VR пришлось бы писать с нуля.
+
+## Руль
+
+Что уже есть в проекте Wheel VR (`~/orca/projects/Wheel VR`):
+
+| Что | Где |
+|---|---|
+| SDL2 lg4ff-драйвер для G923, база `release-2.32.10` (та же, что здесь) | `patches/sdl2-nfsu-g923-lg4ff.diff` |
+| Патч готового APK заменой `libSDL2.so`, проверен в NFSU1 | `tools/nfsu-wheel/build.sh` |
+| Библиотека на `SDL_hid_*` без форка SDL | `external/lg4ff-hid` |
+| Интеграция на стороне игры (NFSU1) | PR DR-89/nfsu-vr#2, ветка `usb-racing-wheel` |
+
+Android-нюансы, которые нужно учесть: HIDAPI на Android выключен по умолчанию, `hid_set_nonblocking` возвращает -1,
+нужен хинт `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1` (иначе потеря фокуса отпускает USB и FFB падает).
+
+Шаги:
+- [ ] 1. Патч официального APK 0.7.2-dev нашей `libSDL2.so`: руль как game controller. Проверить в игре.
+- [ ] 2. Из исходников: снять фильтр `SDL_IsGameController` (`android/runtime/quest_vr_runtime.inc:309`), отдельные
+      оси газа и тормоза, компенсация 24 % deadzone (здесь уже есть для руля руками, 0.3.1-dev), виртуальный руль
+      синхронно с физическим.
+- [ ] 3. FFB: центровка от скорости и демпфер, потом удары из Xbox-вибрации, потом self-aligning torque из физики.
+- [ ] 4. PR в upstream (issue [#2](https://github.com/DR-89/nfsu2-vr/issues/2)).
+
+## Производительность
+
+Исходные данные из `android/README.md` (замеры автора на Quest 3, 1680×1760 на глаз):
+- С разблокировкой 60 FPS медиана 36-38 FPS, окна 19-52 FPS.
+- В плотных сценах GPU тратит 19-22 мс на main image и ~4 мс на отражения, примерно 40 render pass за кадр.
+- `NFSU2_VR_72FPS=1` переключает дисплей на 72 Гц, но кадр в 13,9 мс не укладывается.
+- Уже пробовали: fixed foveation (был регресс в меню), uniform reuse между глазами, load clears, single shader.
+
+Направления (не проверены):
+- **Multiview** (`VK_KHR_multiview`): оба глаза за один проход, вдвое меньше CPU на draw calls и смены состояния.
+- **Application SpaceWarp** (`XR_FB_space_warp`): рендер 36 FPS с экстраполяцией до 72. Нужны motion vectors и depth.
+- Динамическое разрешение глаза по времени GPU кадра.
+- Свой профиль: `NFSU2_VR_GPU_PROFILE=1`, `simpleperf`, OVR Metrics.
+
+## Открытые вопросы
+
+- Для сборки из исходников нужен свой `default.xbe` Xbox NTSC-U (диск, ZIP или ISO). Без него доступен только
+  шаг 1 (патч готового APK).
+- Сборка у автора идёт через PowerShell на Windows (`tools/build-quest.ps1`). На Маке её нужно повторить
+  (pwsh или свой bash-скрипт).
