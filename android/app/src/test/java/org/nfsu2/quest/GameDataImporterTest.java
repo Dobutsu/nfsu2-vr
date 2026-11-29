@@ -112,6 +112,38 @@ public class GameDataImporterTest {
         existing(); Map<String,byte[]> files=files(""); byte[] wrong=exe.clone(); wrong[0]^=1; files.put("default.xbe",wrong);
         IOException e=assertThrows(IOException.class,()->run(zip(files))); assertTrue(e.getMessage().contains("NTSC-U")); preserved();
     }
+    /** A multi-language repack: a menu as default.xbe, the game as eng.xbe beside a same-size rus.xbe,
+     *  translated text appended to a data file. Only the retail bytes are installed. */
+    private Map<String,byte[]> repack() {
+        byte[] menu="menu".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        byte[] rus=exe.clone(); rus[1]^=1;
+        byte[] translated=Arrays.copyOf(asset,asset.length+5000); Arrays.fill(translated,asset.length,translated.length,(byte)7);
+        Map<String,byte[]> files=new LinkedHashMap<>();
+        files.put("default.xbe",menu); files.put("rus.xbe",rus); files.put("eng.xbe",exe);
+        files.put("NFSUNDER/ZZDATA0.BIN",translated); files.put("B3/other.xbe",exe);
+        return files;
+    }
+    private void installedRetail() throws Exception {
+        assertTrue(importer.installed(file("game")));
+        assertArrayEquals(exe,Files.readAllBytes(file("game/default.xbe").toPath()));
+        assertArrayEquals(asset,Files.readAllBytes(file("game/NFSUNDER/ZZDATA0.BIN").toPath()));
+        assertFalse(file("game/eng.xbe").exists()); assertFalse(file("game/rus.xbe").exists());
+    }
+    @Test public void repackZipInstallsRetailExecutableAndTrimsAppendedData() throws Exception {
+        run(zip(repack())); installedRetail();
+    }
+    @Test public void repackSevenZipInstallsRetailExecutableAndTrimsAppendedData() throws Exception {
+        run(sevenZip(repack(),SevenZMethod.LZMA2)); installedRetail();
+    }
+    @Test public void repackWithoutRetailExecutableRejected() throws Exception {
+        existing(); Map<String,byte[]> files=repack(); files.remove("eng.xbe");
+        IOException e=assertThrows(IOException.class,()->run(zip(files))); assertTrue(e.getMessage().contains("NTSC-U")); preserved();
+        assertThrows(IOException.class,()->run(sevenZip(files,SevenZMethod.LZMA2))); preserved();
+    }
+    @Test public void appendedDataStillNeedsRetailPrefix() throws Exception {
+        existing(); Map<String,byte[]> files=repack(); byte[] wrong=files.get("NFSUNDER/ZZDATA0.BIN").clone(); wrong[12]^=1;
+        files.put("NFSUNDER/ZZDATA0.BIN",wrong); assertThrows(IOException.class,()->run(zip(files))); preserved();
+    }
     @Test public void corruptAssetWithValidZipCrcRejectedByHash() throws Exception {
         existing(); Map<String,byte[]> files=files(""); byte[] wrong=asset.clone(); wrong[12]^=1; files.put("NFSUNDER/ZZDATA0.BIN",wrong);
         assertThrows(IOException.class,()->run(zip(files))); preserved();

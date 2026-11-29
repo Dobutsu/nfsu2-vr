@@ -1,8 +1,9 @@
 #!/bin/bash
 # Builds the official NFSU2 VR Quest APK (0.7.2-dev, dev-2026-11-10-r3) with our SDL2: lg4ff HIDAPI
 # driver for the Logitech G29 / G923 (PS/PC), patches/sdl2-g923-lg4ff.diff on SDL release-2.32.10,
-# the same SDL release and configuration the official build uses. Only lib/arm64-v8a/libSDL2.so changes;
-# every other APK entry stays byte-identical.
+# the same SDL release and configuration the official build uses, and the app's Java from this repo
+# (classes4.dex, built by build-java.sh: repack-tolerant importer). Only lib/arm64-v8a/libSDL2.so and
+# classes4.dex change; every other APK entry stays byte-identical.
 # Output: build/wheel/NFSU2VR-wheel.apk, signed with ~/.android/wheelvr-debug.keystore (not the official
 # certificate: an installed official APK has to be uninstalled first, which removes its imported data).
 # Run it through ~/orca/projects/mac-build-lock.sh.
@@ -46,12 +47,15 @@ if [ ! -f "$SDL2/build-android/build.ninja" ]; then
 fi
 cmake --build "$SDL2/build-android" >/dev/null
 
-echo "== swap libSDL2.so"
+echo "== app Java (classes4.dex)"
 rm -rf "$W/stage" && mkdir -p "$W/stage/lib/arm64-v8a"
+"$ROOT/tools/nfsu2-wheel/build-java.sh" "$SRC_APK" "$W/stage/classes4.dex"
+
+echo "== swap libSDL2.so and classes4.dex"
 "$LLVM/llvm-strip" --strip-unneeded -o "$W/stage/lib/arm64-v8a/libSDL2.so" "$SDL2/build-android/libSDL2.so"
 cp "$SRC_APK" "$W/unsigned.apk"
-zip -q -d "$W/unsigned.apk" 'META-INF/*' lib/arm64-v8a/libSDL2.so
-(cd "$W/stage" && zip -q -X -0 "$W/unsigned.apk" lib/arm64-v8a/libSDL2.so)
+zip -q -d "$W/unsigned.apk" 'META-INF/*' lib/arm64-v8a/libSDL2.so classes4.dex
+(cd "$W/stage" && zip -q -X "$W/unsigned.apk" classes4.dex && zip -q -X -0 "$W/unsigned.apk" lib/arm64-v8a/libSDL2.so)
 
 echo "== align and sign"
 rm -f "$W/aligned.apk"

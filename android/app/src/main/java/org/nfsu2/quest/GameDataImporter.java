@@ -144,28 +144,45 @@ public final class GameDataImporter {
     private long requiredBytes() { long sum=0; for(Expected e:required) sum+=e.bytes; return sum; }
     private Result extractPayload(GameArchive archive,Plan plan,File payload,Progress progress,BooleanSupplier canceled,LongSupplier space) throws IOException {
         requireSpace(space,plan.bytes);
-        if(!archive.sequential()) verifyExecutable(archive,plan.files.get(required[0]),canceled);
-        byte[] buffer=new byte[262144]; long done=0;
-        for(Map.Entry<Expected,GameArchive.Entry> item:plan.files.entrySet()) {
+        List<Map.Entry<Expected,GameArchive.Entry>> items=plan.files;
+        if(!archive.sequential()) {
+            // Random access: pick the retail executable before writing anything, drop the other candidates.
+            GameArchive.Entry executable=findExecutable(archive,plan.executables(required[0]),canceled);
+            items=new ArrayList<>();
+            for(Map.Entry<Expected,GameArchive.Entry> item:plan.files)
+                if(item.getKey()!=required[0] || item.getValue()==executable) items.add(item);
+        }
+        byte[] buffer=new byte[262144]; long done=0; Set<Expected> installed=new HashSet<>();
+        for(Map.Entry<Expected,GameArchive.Entry> item:items) {
             Expected expected=item.getKey(); GameArchive.Entry entry=item.getValue();
+            boolean executable=expected==required[0];
+            // Executable candidates: the first retail one wins; the wrong size cannot be the retail file.
+            if(installed.contains(expected) || (executable && entry.size!=expected.bytes)) continue;
             File output=new File(payload,expected.path);
             assertInside(payload,output); mkdir(output.getParentFile());
             CRC32 crc=new CRC32(); MessageDigest digest=sha256(); long written=0;
             try(InputStream in=archive.open(entry); FileOutputStream out=new FileOutputStream(output)) {
                 int n;
-                while((n=in.read(buffer))!=-1) {
+                // Only the retail length is read: repacks may append data (translations) after it.
+                while(written<expected.bytes && (n=in.read(buffer,0,(int)Math.min(buffer.length,expected.bytes-written)))!=-1) {
                     checkCanceled(canceled); written+=n;
-                    if(written>expected.bytes) throw damaged(expected.path);
                     requireSpace(space,n); out.write(buffer,0,n);
                     crc.update(buffer,0,n); digest.update(buffer,0,n); done+=n;
                     progress.update(EXTRACTING,done,plan.bytes,expected.path);
                 }
                 out.getFD().sync();
             }
-            if(written!=expected.bytes || (entry.crc>=0 && crc.getValue()!=entry.crc) || !hex(digest.digest()).equals(expected.sha256))
-                throw damaged(expected.path);
+            boolean whole=entry.size==expected.bytes;
+            if(written!=expected.bytes || (whole && entry.crc>=0 && crc.getValue()!=entry.crc) || !hex(digest.digest()).equals(expected.sha256)) {
+                if(!executable) throw damaged(expected.path);
+                done-=written;
+                if(!output.delete()) throw new IOException("Could not remove temporary file: "+output.getName());
+                continue;
+            }
+            installed.add(expected);
         }
-        return new Result(plan.files.size(),plan.bytes);
+        if(!installed.contains(required[0])) throw incompatibleExecutable();
+        return new Result(installed.size(),plan.bytes);
     }
     private static void extractDisc(GameArchive archive,GameArchive.Entry entry,File output,Progress progress,BooleanSupplier canceled,LongSupplier space) throws IOException {
         long written=0; CRC32 crc=new CRC32(); byte[] buffer=new byte[262144];
@@ -182,18 +199,26 @@ public final class GameDataImporter {
         }
         if(written!=entry.size || (entry.crc>=0 && crc.getValue()!=entry.crc)) throw new IOException("Damaged disc image in the archive.");
     }
-    private void verifyExecutable(GameArchive archive,GameArchive.Entry entry,BooleanSupplier canceled) throws IOException {
-        MessageDigest digest=sha256(); byte[] buffer=new byte[65536]; long size=0;
-        try(InputStream in=archive.open(entry)) {
-            int n;
-            while((n=in.read(buffer))!=-1) {
-                checkCanceled(canceled); size+=n;
-                if(size>required[0].bytes) throw damaged(required[0].path);
-                digest.update(buffer,0,n);
+    /** The retail executable among the candidates (default.xbe, or e.g. eng.xbe on a multi-language repack). */
+    private GameArchive.Entry findExecutable(GameArchive archive,List<GameArchive.Entry> candidates,BooleanSupplier canceled) throws IOException {
+        byte[] buffer=new byte[65536];
+        for(GameArchive.Entry entry:candidates) {
+            if(entry.size!=required[0].bytes) continue;
+            MessageDigest digest=sha256(); long size=0;
+            try(InputStream in=archive.open(entry)) {
+                int n;
+                while((n=in.read(buffer))!=-1) {
+                    checkCanceled(canceled); size+=n;
+                    if(size>required[0].bytes) break;
+                    digest.update(buffer,0,n);
+                }
             }
+            if(size==required[0].bytes && hex(digest.digest()).equals(required[0].sha256)) return entry;
         }
-        if(size!=required[0].bytes || !hex(digest.digest()).equals(required[0].sha256))
-            throw new IOException("This default.xbe is incompatible. The port requires the unmodified Xbox USA version (NTSC-U), not the European or PC version.");
+        throw incompatibleExecutable();
+    }
+    private static IOException incompatibleExecutable() {
+        return new IOException("No compatible game executable found. The port requires the unmodified Xbox USA version (NTSC-U) of default.xbe, not the European or PC version.");
     }
     private static IOException damaged(String file) {
         return new IOException("Damaged file or unsupported game version: "+file+". Recreate the archive from the complete Xbox USA game data.");
@@ -213,8 +238,14 @@ public final class GameDataImporter {
         }
         if(size>=0 && done!=size) throw new IOException("The archive could not be read completely. Please select it again.");
     }
+    /** Files in archive order. The executable may have several candidates; extraction keeps the retail one. */
     private static final class Plan {
-        final Map<Expected,GameArchive.Entry> files=new LinkedHashMap<>(); long bytes;
+        final List<Map.Entry<Expected,GameArchive.Entry>> files=new ArrayList<>(); long bytes;
+        List<GameArchive.Entry> executables(Expected executable) {
+            List<GameArchive.Entry> list=new ArrayList<>();
+            for(Map.Entry<Expected,GameArchive.Entry> item:files) if(item.getKey()==executable) list.add(item.getValue());
+            return list;
+        }
     }
     private Map<String,GameArchive.Entry> catalog(GameArchive archive,BooleanSupplier canceled) throws IOException {
         Map<String,GameArchive.Entry> entries=new LinkedHashMap<>(); Set<String> directories=new HashSet<>();
@@ -240,26 +271,38 @@ public final class GameDataImporter {
         return entries;
     }
     private Plan inspect(Map<String,GameArchive.Entry> entries) throws IOException {
+        // Find the installation by its data files. The executable is any .xbe beside them: repacked discs
+        // keep a menu as default.xbe and the game as e.g. eng.xbe. Only a candidate with the retail hash
+        // is installed (as default.xbe), so nothing but the retail executable can reach the game.
+        String executable=required[0].path.toLowerCase(Locale.ROOT);
+        String anchor=required[required.length>1?1:0].path.toLowerCase(Locale.ROOT);
+        String root=executable.contains("/")?executable.substring(0,executable.lastIndexOf('/')+1):"";
         List<String> complete=new ArrayList<>();
-        String first=required[0].path.toLowerCase(Locale.ROOT);
-        for(String path:entries.keySet()) if(path.equals(first) || path.endsWith("/"+first)) {
-            String prefix=path.substring(0,path.length()-first.length()); boolean valid=true;
-            for(Expected file:required) if(!entries.containsKey(prefix+file.path.toLowerCase(Locale.ROOT))) valid=false;
+        for(String path:entries.keySet()) if(path.equals(anchor) || path.endsWith("/"+anchor)) {
+            String prefix=path.substring(0,path.length()-anchor.length()); boolean valid=false;
+            for(String other:entries.keySet()) if(isExecutable(other,prefix+root)) valid=true;
+            for(int i=1;i<required.length;i++) if(!entries.containsKey(prefix+required[i].path.toLowerCase(Locale.ROOT))) valid=false;
             if(valid) complete.add(prefix);
         }
         if(complete.size()>1) throw new IOException("The archive contains multiple games. Include exactly one Xbox USA installation.");
         if(complete.isEmpty()) return null;
         Plan plan=new Plan(); String prefix=complete.get(0);
         Map<String,Expected> selected=new HashMap<>();
-        for(Expected file:required) selected.put(prefix+file.path.toLowerCase(Locale.ROOT),file);
+        for(int i=1;i<required.length;i++) selected.put(prefix+required[i].path.toLowerCase(Locale.ROOT),required[i]);
         // Preserve archive order: random backward seeks would repeatedly decode solid 7z blocks.
         for(Map.Entry<String,GameArchive.Entry> item:entries.entrySet()) {
-            Expected file=selected.get(item.getKey()); if(file==null) continue;
             GameArchive.Entry entry=item.getValue();
-            if(entry.size!=file.bytes) throw damaged(file.path);
-            plan.files.put(file,entry); plan.bytes+=file.bytes;
+            if(isExecutable(item.getKey(),prefix+root)) { plan.files.add(new AbstractMap.SimpleImmutableEntry<>(required[0],entry)); continue; }
+            Expected file=selected.get(item.getKey()); if(file==null) continue;
+            // Longer is allowed: extraction reads the retail length and checks its hash.
+            if(entry.size<file.bytes) throw damaged(file.path);
+            plan.files.add(new AbstractMap.SimpleImmutableEntry<>(file,entry));
         }
+        plan.bytes=requiredBytes();
         return plan;
+    }
+    private static boolean isExecutable(String path,String folder) {
+        return path.startsWith(folder) && path.endsWith(".xbe") && path.indexOf('/',folder.length())<0;
     }
     private static String safePath(String name) throws IOException {
         String path=name.replace('\\','/');
