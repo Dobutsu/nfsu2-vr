@@ -53,9 +53,16 @@ Android-нюансы, которые нужно учесть: HIDAPI на Androi
 - Динамическое разрешение глаза по времени GPU кадра.
 - Свой профиль: `NFSU2_VR_GPU_PROFILE=1`, `simpleperf`, OVR Metrics.
 
+## Данные игры
+
+Образ пользователя `~/Downloads/NFS-U2_ENG-RUStext.iso` (XISO, сборник с меню, `eng.xbe`/`rus.xbe`, рядом Burnout 3)
+проверен 2026-11-29: `eng.xbe` равен эталонному `default.xbe`, все `ZZDATA*.BIN` и `ZDIR.BIN` совпадают, только у
+`ZZDATA2.BIN` в конец дописан русский текст (первые 248 778 752 байта как в оригинале).
+`tools/nfsu2-wheel/make_retail_zip.py` собирает из него точный набор NTSC-U →
+`build/gamedata/NFSU2-Xbox-NTSC-U.zip` (2,4 ГБ, все 12 хешей манифеста сходятся). Этот ZIP подходит и импортёру
+на Quest, и для `tools/regen.py` при сборке из исходников.
+
 ## Открытые вопросы
 
-- Для сборки из исходников нужен свой `default.xbe` Xbox NTSC-U (диск, ZIP или ISO). Без него доступен только
-  шаг 1 (патч готового APK).
 - Сборка у автора идёт через PowerShell на Windows (`tools/build-quest.ps1`). На Маке её нужно повторить
   (pwsh или свой bash-скрипт).
