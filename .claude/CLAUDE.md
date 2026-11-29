@@ -7,9 +7,11 @@ The rules below win where they differ.
 ## Goals
 
 1. Logitech G923 (PS/PC version) wired to Quest 3: steering, pedals, buttons, force feedback.
-   The driver work is done in the Wheel VR project (`~/orca/projects/Wheel VR`): SDL2 lg4ff patch
-   `patches/sdl2-nfsu-g923-lg4ff.diff` (base SDL `release-2.32.10`, the same as `android/dependencies.json` here),
-   the `lg4ff-hid` library (`external/lg4ff-hid`), and the NFSU1 integration (PR DR-89/nfsu-vr#2). Reuse them.
+   The driver and the `lg4ff-hid` library live in the Wheel VR project (`~/orca/projects/Wheel VR`,
+   `external/lg4ff-hid`). The NFSU1 counterparts live in the NFSU VR project (`~/orca/projects/NFSU VR`, fork
+   Dobutsu/nfsu-vr): SDL2 lg4ff patch `patches/sdl2-g923-lg4ff.diff` (base SDL `release-2.32.10`, the same as
+   `android/dependencies.json` here), `tools/nfsu-wheel/build.sh`, and the game-side integration
+   (PR DR-89/nfsu-vr#2, branch `usb-racing-wheel`). Reuse them.
 2. Quest 3 performance: stable 72 FPS in races. Baseline and plan in `FORK.md`.
 
 ## Git

@@ -15,14 +15,14 @@
 
 ## Руль
 
-Что уже есть в проекте Wheel VR (`~/orca/projects/Wheel VR`):
+Что уже есть в соседних проектах (с 2026-11-29 NFSU1 вынесен из Wheel VR в отдельный проект NFSU VR):
 
 | Что | Где |
 |---|---|
-| SDL2 lg4ff-драйвер для G923, база `release-2.32.10` (та же, что здесь) | `patches/sdl2-nfsu-g923-lg4ff.diff` |
-| Патч готового APK заменой `libSDL2.so`, проверен в NFSU1 | `tools/nfsu-wheel/build.sh` |
-| Библиотека на `SDL_hid_*` без форка SDL | `external/lg4ff-hid` |
-| Интеграция на стороне игры (NFSU1) | PR DR-89/nfsu-vr#2, ветка `usb-racing-wheel` |
+| SDL2 lg4ff-драйвер для G923, база `release-2.32.10` (та же, что здесь) | NFSU VR: `patches/sdl2-g923-lg4ff.diff` |
+| Патч готового APK заменой `libSDL2.so`, проверен в NFSU1 | NFSU VR: `tools/nfsu-wheel/build.sh` |
+| Библиотека на `SDL_hid_*` без форка SDL | Wheel VR: `external/lg4ff-hid` |
+| Интеграция на стороне игры (NFSU1) | NFSU VR: PR DR-89/nfsu-vr#2, ветка `usb-racing-wheel` |
 
 Android-нюансы, которые нужно учесть: HIDAPI на Android выключен по умолчанию, `hid_set_nonblocking` возвращает -1,
 нужен хинт `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1` (иначе потеря фокуса отпускает USB и FFB падает).

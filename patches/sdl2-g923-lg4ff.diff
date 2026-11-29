@@ -1,7 +1,7 @@
 SDL 2.32.10 (5d24957) for tools/nfsu2-wheel: lg4ff HIDAPI driver for the Logitech G29 / G923 (PS/PC)
 tuned for NFSU2 VR (24% deadzone pre-compensation, range follows NFSU2VR/vr-settings.ini, paddles
-on X/Y = upshift/downshift, Quest Touch pads ignored). Derived from Wheel VR's
-patches/sdl2-nfsu-g923-lg4ff.diff (NFSU1); generic version: lg4ff-hid/patches/sdl2-lg4ff-hidapi-driver.diff.
+on X/Y = upshift/downshift, Quest Touch pads ignored). Derived from NFSU VR's
+patches/sdl2-g923-lg4ff.diff (NFSU1); generic version: lg4ff-hid/patches/sdl2-lg4ff-hidapi-driver.diff.
 
 diff --git a/include/SDL_hints.h b/include/SDL_hints.h
 index 6713d01..00b8a0d 100644
