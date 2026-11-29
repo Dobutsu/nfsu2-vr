@@ -1,0 +1,19 @@
+# NFSU2 VR on Quest 3: the author's accepted optimizations (android/README.md, "Performance work"),
+# all opt-in and off in the 0.7.2-dev release. Copy to the app's files/quest-env.txt:
+#   adb shell "run-as org.nfsu2.quest sh -c 'cat > files/quest-env.txt'" < android/quest-env-fast.txt
+# Left out on purpose (no gain in the author's measurements): IMAGE_BARRIERS, FEEDBACK_SWAP,
+# VERTEX_LAYOUT, DEPTH_LAYOUT, instancing, state cache.
+RECOMP_VK_INSTANCE=0
+RECOMP_VK_STATE_CACHE=0
+NFSU2_VR_MULTIVIEW=1
+NFSU2_VR_SINGLE_SHADER=1
+NFSU2_VR_UNIFORM_REUSE=1
+NFSU2_VR_LOAD_CLEAR=1
+NFSU2_VR_FRAGMENT_SPECIALIZE=1
+NFSU2_VR_DYNAMIC_DESCRIPTORS=1
+NFSU2_VR_COMPACT_BINDINGS=1
+NFSU2_VR_FOVEATION=1
+RECOMP_PB_SURVEY=0
+RECOMP_PB_BULK=1
+# 72 Hz: below 72 game FPS a lower display rate costs the compositor less; also enables elapsed-time race pacing
+NFSU2_VR_REFRESH_HZ=72
