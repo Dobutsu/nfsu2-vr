@@ -486,7 +486,7 @@ static VkPipeline cockpit_pipeline(int multiview,int ghost)
     rendering.viewMask=multiview?3:0; rendering.colorAttachmentCount=1;
     rendering.pColorAttachmentFormats=&color; rendering.depthAttachmentFormat=s_depth_fmt;
     VkGraphicsPipelineCreateInfo ci={VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-    ci.pNext=&rendering; ci.stageCount=2; ci.pStages=stages; ci.layout=s_cockpit.layout;
+    pipeline_rendering(&ci,&rendering); ci.stageCount=2; ci.pStages=stages; ci.layout=s_cockpit.layout;
     ci.pVertexInputState=&vi; ci.pInputAssemblyState=&ia; ci.pViewportState=&viewport;
     ci.pRasterizationState=&raster; ci.pMultisampleState=&ms; ci.pDepthStencilState=&ds;
     ci.pColorBlendState=&blend; ci.pDynamicState=&dynamic;
@@ -670,14 +670,19 @@ fail:
     SDL_free(data);
 }
 
+/* Cockpit frames, frames without a mirror image, frames without its camera
+ * (logged with the 120-frame XR statistics). */
+static uint32_t s_mirror_stats[3];
+
 static VkSurf *cockpit_mirror_surface(void)
 {
     /* A slot can be reused after leaving a race. Require an actual draw in
-     * the just-finished frame, not merely a texture lookup or a stale image. */
+     * one of the last two frames (the race renders the mirror every other
+     * frame, NFSU2_VR_MIRROR_EVERY), not merely a texture lookup or a stale image. */
     for(int i=0;i<VK_MAX_SURF;++i) {
         VkSurf *s=&s_surf[i];
         if(s->image && s->w==256 && s->h==64 && s->eye==-1 &&
-           s->draw_frame+1==s_frame && s->gen) return s;
+           (uint32_t)(s_frame-s->draw_frame)-1u<2u && s->gen) return s;
     }
     return NULL;
 }
@@ -687,10 +692,11 @@ typedef struct {
 } CockpitMirrorUniform;
 static VkDepthBuf *cockpit_mirror_depth_buffer(VkSurf *rear)
 {
-    if(!rear->rear_depth_va || rear->rear_frame+1!=s_frame)return NULL;
+    if(!rear->rear_depth_va || (uint32_t)(s_frame-rear->rear_frame)-1u>=2u)return NULL;
     for(int i=0;i<VK_MAX_DEPTH;++i) {
         VkDepthBuf *d=&s_depth[i];
-        if(d->va!=rear->rear_depth_va || !d->sample_depth || d->used+1!=s_frame ||
+        /* Untouched since the mirror pass, so it still holds the mirror's depth. */
+        if(d->va!=rear->rear_depth_va || !d->sample_depth || d->used!=rear->rear_frame ||
            d->eye!=rear->eye || d->pw!=rear->pw || d->ph!=rear->ph)continue;
         return d;
     }
@@ -868,11 +874,16 @@ static void cockpit_draw(VkSurf *target,int eye)
     VkSurf *mirror=cockpit_mirror_surface();
     VkImageView sampled_depth=VK_NULL_HANDLE;
     VkDeviceSize optics_offset=0;
+    if(!eye) {
+        ++s_mirror_stats[0];
+        if(!mirror) ++s_mirror_stats[1];
+    }
     if(mirror) {
         const QuestMirrorCamera *camera=&mirror->rear_camera;
         CockpitMirrorUniform optics={0};
         int have_camera=mirror->rear_camera_valid && mirror->rear_vehicle==s_cockpit_vehicle &&
-                        mirror->rear_frame+1==s_frame;
+                        (uint32_t)(s_frame-mirror->rear_frame)-1u<2u;
+        if(!eye && !have_camera) ++s_mirror_stats[2];
         quest_xr_mirror_eyes(optics.eyes);
         if(eye)memcpy(optics.eyes[0],optics.eyes[1],16); /* sequential right-eye pass */
         for(int j=0;j<3;++j)memcpy(optics.axes[j],camera->axis[j],12);
@@ -897,7 +908,7 @@ static void cockpit_draw(VkSurf *target,int eye)
     info.renderArea.extent=(VkExtent2D){target->pw,target->ph};
     info.layerCount=1; info.viewMask=target->layers==2?3:0;
     info.colorAttachmentCount=1; info.pColorAttachments=&color; info.pDepthAttachment=&depth;
-    p_begin_rendering(s_cb,&info);
+    pass_begin(s_cb,&info);
     set_viewport(target->pw,target->ph);
     vkCmdBindPipeline(s_cb,VK_PIPELINE_BIND_POINT_GRAPHICS,s_cockpit.pipeline[target->layers==2]);
     float matrices[2][16];
@@ -1074,7 +1085,7 @@ static void cockpit_draw(VkSurf *target,int eye)
             vkCmdDraw(s_cb,6,1,QUEST_PANEL_MENU,0);
         }
     }
-    p_end_rendering(s_cb);
+    pass_end(s_cb);
     s_dyn_valid=0; s_bound_pipe=VK_NULL_HANDLE;
     ++s_render_generation;
 }

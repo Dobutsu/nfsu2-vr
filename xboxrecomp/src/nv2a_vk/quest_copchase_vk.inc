@@ -73,7 +73,7 @@ static VkPipeline copchase_scene_pipeline(int multiview)
     VkFormat color=VK_FORMAT_B8G8R8A8_UNORM;VkPipelineRenderingCreateInfo rendering={VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO};
     rendering.viewMask=multiview?3:0;rendering.colorAttachmentCount=1;rendering.pColorAttachmentFormats=&color;rendering.depthAttachmentFormat=s_depth_fmt;
     VkGraphicsPipelineCreateInfo ci={VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
-    ci.pNext=&rendering;ci.stageCount=2;ci.pStages=stages;ci.layout=s_copchase_layout;
+    pipeline_rendering(&ci,&rendering);ci.stageCount=2;ci.pStages=stages;ci.layout=s_copchase_layout;
     ci.pVertexInputState=&vi;ci.pInputAssemblyState=&ia;ci.pViewportState=&viewport;ci.pRasterizationState=&raster;
     ci.pMultisampleState=&ms;ci.pDepthStencilState=&depth;ci.pColorBlendState=&blend;ci.pDynamicState=&dynamic;
     vkCreateGraphicsPipelines(s_dev,VK_NULL_HANDLE,1,&ci,NULL,&s_copchase_pipeline[multiview]);
@@ -108,8 +108,8 @@ static void copchase_scene_draw(VkSurf *target,int eye)
     z.imageView=depth->view;z.imageLayout=depth->layout;z.loadOp=VK_ATTACHMENT_LOAD_OP_LOAD;z.storeOp=VK_ATTACHMENT_STORE_OP_STORE;
     VkRenderingInfo info={VK_STRUCTURE_TYPE_RENDERING_INFO};info.renderArea.extent=(VkExtent2D){target->pw,target->ph};
     info.layerCount=1;info.viewMask=target->layers==2?3:0;info.colorAttachmentCount=1;info.pColorAttachments=&color;info.pDepthAttachment=&z;
-    p_begin_rendering(s_cb,&info);set_viewport(target->pw,target->ph);
+    pass_begin(s_cb,&info);set_viewport(target->pw,target->ph);
     vkCmdBindPipeline(s_cb,VK_PIPELINE_BIND_POINT_GRAPHICS,pipeline);vkCmdBindVertexBuffers(s_cb,0,1,&s_f->ring,&offset);
     vkCmdPushConstants(s_cb,s_copchase_layout,VK_SHADER_STAGE_VERTEX_BIT,0,sizeof matrices,matrices);vkCmdDraw(s_cb,count,1,0,0);
-    p_end_rendering(s_cb);s_rt=NULL;s_rt_depth=NULL;s_dyn_valid=0;s_bound_pipe=VK_NULL_HANDLE;++s_render_generation;
+    pass_end(s_cb);s_rt=NULL;s_rt_depth=NULL;s_dyn_valid=0;s_bound_pipe=VK_NULL_HANDLE;++s_render_generation;
 }
