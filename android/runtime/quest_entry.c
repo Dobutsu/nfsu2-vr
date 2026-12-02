@@ -8,6 +8,7 @@
 #include <unistd.h>
 #include <string.h>
 #include "quest_xr.h"
+#include "quest_performance_config.h"
 #include "vr_music.h"
 #include "vr_whine.h"
 #include "vr_texpacks.h"
@@ -115,9 +116,10 @@ int quest_run_game(int (*entry)(void))
     mkdir("save", 0700);
     mkdir("frames", 0700);
     load_options();
+    for (size_t i = 0; i < sizeof quest_performance_defaults / sizeof quest_performance_defaults[0]; ++i)
+        setenv(quest_performance_defaults[i][0], quest_performance_defaults[i][1], 0);
     setenv("RECOMP_QUIET", "1", 0);
     setenv("RECOMP_FPS_LOG", "1", 0);
-    setenv("RECOMP_VK_INSTANCE", "0", 0);
     setenv("NFSU2_VR_RESOLUTION", "1", 0);
     setenv("NFSU2_VR_60FPS", "1", 0);
     setenv("NFSU2_GAME_DIR", "game", 1);

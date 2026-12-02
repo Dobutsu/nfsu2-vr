@@ -143,6 +143,18 @@ endif()
 
 option(NFSU2_ANDROID_GAME "Link the generated retail game into an Android library" OFF)
 if(NFSU2_ANDROID_GAME)
+    # One editable profile supplies the APK defaults; files/quest-env.txt on the
+    # headset overrides them (it is read first, defaults use setenv(overwrite=0)).
+    set(QUEST_PERFORMANCE_PROFILE "${CMAKE_CURRENT_LIST_DIR}/../performance.env")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${QUEST_PERFORMANCE_PROFILE}")
+    file(STRINGS "${QUEST_PERFORMANCE_PROFILE}" QUEST_PERFORMANCE_OPTIONS
+        REGEX "^(NFSU2_|RECOMP_)[A-Z0-9_]+=[0-9]+(\\.[0-9]+)?$")
+    set(QUEST_PERFORMANCE_DEFAULTS "")
+    foreach(option IN LISTS QUEST_PERFORMANCE_OPTIONS)
+        string(REPLACE "=" "\", \"" option_pair "${option}")
+        string(APPEND QUEST_PERFORMANCE_DEFAULTS "    {\"${option_pair}\"},\n")
+    endforeach()
+    configure_file(quest_performance_config.h.in quest_performance_config.h @ONLY)
     set(BUILD_API_LAYERS OFF CACHE BOOL "" FORCE)
     set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
     set(BUILD_CONFORMANCE_TESTS OFF CACHE BOOL "" FORCE)
@@ -173,7 +185,7 @@ if(NFSU2_ANDROID_GAME)
         "${NFSU2_ROOT}/src/nic.c"
         ${GENERATED})
     target_include_directories(nfsu2_quest PRIVATE
-        "${NFSU2_GEN_DIR}" "${NFSU2_ROOT}/src" "${NFSU2_ROOT}/xboxrecomp/include")
+        "${NFSU2_GEN_DIR}" "${NFSU2_ROOT}/src" "${NFSU2_ROOT}/xboxrecomp/include" "${CMAKE_CURRENT_BINARY_DIR}")
     target_compile_definitions(nfsu2_quest PRIVATE NFSU2_VULKAN=1)
     target_link_libraries(nfsu2_quest PRIVATE xboxrecomp nfsu2_xr SDL2::SDL2 log m)
     include("${NFSU2_ROOT}/android/cmake/VRMovies.cmake")
