@@ -1003,6 +1003,65 @@ static void cockpit_radio(int driving,int replay,int cockpit)
     }
 }
 #endif
+/* Quest: render the six car reflection faces and the rear-view mirror less
+ * often (NFSU1 VR, 2026-11-30: these small passes cost 4.3-4.7 ms GPU a
+ * frame, most of it binning). World Render (sub_000ADF60) draws eView 3 (the
+ * mirror, 0x3F5C10) and, in a race, eViews 16-21 (the dynamic cube faces,
+ * 0x3F61C0 + n * 0x70) only while their +8 byte is set; it is cleared for the
+ * call, as with reflections off. A skipped target keeps its last image, the
+ * renderer's cube copy picks up only faces drawn since its last copy and the
+ * cockpit mirror accepts a two-frame-old image.
+ *   NFSU2_VR_ENVMAP_EVERY=<n>  each face every n race frames (1..6; Quest
+ *                              default 3: two faces a frame; 1 = every frame)
+ *   NFSU2_VR_MIRROR_EVERY=<n>  the mirror every n frames (1..2; default 2) */
+#define VR_EVIEW(id) (0x003f5ac0u + (uint32_t)(id) * 0x70u)
+#ifdef __ANDROID__
+static int vr_every(const char *name,int fallback,int most)
+{
+    const char *e=getenv(name);
+    int v=e?atoi(e):fallback;
+    if(v<1)v=1;
+    if(v>most)v=most;
+    return v;
+}
+#endif
+extern void sub_000ADF60_gen(void);
+void sub_000ADF60(void)
+{
+#ifdef __ANDROID__
+    static int env_every=-1,mirror_every=-1;
+    static uint32_t frame;
+    uint8_t keep[6],mirror_keep=0;
+    int n,mirror_skip=0;
+    if(env_every<0) {
+        env_every=quest_xr_enabled()?vr_every("NFSU2_VR_ENVMAP_EVERY",3,6):1;
+        mirror_every=quest_xr_enabled()?vr_every("NFSU2_VR_MIRROR_EVERY",2,2):1;
+        fprintf(stderr,"[vr] reflection faces every %d frames, mirror every %d\n",env_every,mirror_every);
+    }
+    if((env_every==1 && mirror_every==1) || MEM32(0x00428e34u)!=6) {
+        sub_000ADF60_gen();
+        return;
+    }
+    frame++;
+    for(n=0;n<6;n++) {
+        keep[n]=MEM8(VR_EVIEW(16+n)+8u);
+        if((uint32_t)n%(uint32_t)env_every!=frame%(uint32_t)env_every)
+            MEM8(VR_EVIEW(16+n)+8u)=0;
+    }
+    if(mirror_every>1 && frame%(uint32_t)mirror_every) {
+        mirror_keep=MEM8(VR_EVIEW(3)+8u);
+        MEM8(VR_EVIEW(3)+8u)=0;
+        mirror_skip=1;
+    }
+    sub_000ADF60_gen();
+    for(n=0;n<6;n++)
+        MEM8(VR_EVIEW(16+n)+8u)=keep[n];
+    if(mirror_skip)
+        MEM8(VR_EVIEW(3)+8u)=mirror_keep;
+#else
+    sub_000ADF60_gen();
+#endif
+}
 void sub_000A1800(void)
 {
 #if defined(__ANDROID__) || defined(NFSU2_PCVR)
