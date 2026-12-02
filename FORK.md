@@ -50,11 +50,19 @@ Android-нюансы, которые нужно учесть: HIDAPI на Androi
 
 Наш замер 2026-11-29 (релиз 0.7.2-dev как есть, 90 Гц): гонка **17-32 FPS**, GPU 30-49 мс/кадр, CPU draw 10-33 мс.
 Причина: все принятые автором оптимизации в релизе выключены (opt-in через `files/quest-env.txt`).
-`android/quest-env-fast.txt` включает их (multiview, foveation, specializations, bulk pushbuffer, 72 Гц); на шлеме
+`android/quest-env-fast.txt` (с 2026-12-02 `android/performance.env`, вшит в APK) включает их (multiview, foveation, specializations, bulk pushbuffer, 72 Гц); на шлеме
 записан, флаги подтверждены в логе. **Замер 2026-11-29** (одна и та же карьера, свободная езда, не идентичный
 маршрут): без конфига 11 окон, медиана **23 FPS** (16-32); с конфигом 62 окна, медиана **38 FPS** (30-52), GPU медиана
 24,5 мс, CPU draw 4-14 мс. Кадр ≈ время GPU: упор в GPU. Один кадр 162 мс (похоже на известный таймаут flip у автора). У автора с похожим набором: 27-75 FPS, ~45 в среднем.
 Следующие простые шаги: `NFSU2_VR_RESOLUTION=0.75` (1260x1320), QGO только CPU/GPU level (не разрешение).
+
+**Перенос из NFSU1 VR (2026-12-02, ветка `quest-perf-port`, на шлеме не проверен).** В NFSU1 те же шаги подняли
+кокпит с 40 до 70 FPS при полном разрешении. Перенесено всё из `docs/nfsu2-handoff.md` NFSU1: вывод XR одной
+отрисовкой, мипы, инстансинг с multiview, отложенные очистки, кольца фовеации, загрузки до кадра, куб между
+проходами, blur вполовину, отражения и зеркало реже (своя обёртка `sub_000ADF60`), потоковые текстуры, поток записи
+Vulkan. Профиль теперь вшит в APK (`android/performance.env`), `quest-env-fast.txt` удалён; старый
+`files/quest-env.txt` на шлеме нужно удалить (в нём `RECOMP_VK_INSTANCE=0`). Подробности и статус по шагам:
+[docs/nfsu1-perf-port.md](docs/nfsu1-perf-port.md). Замеры: `tools/quest-perf/race.sh`.
 
 Направления (не проверены):
 - **Multiview** (`VK_KHR_multiview`): оба глаза за один проход, вдвое меньше CPU на draw calls и смены состояния.
@@ -81,5 +89,6 @@ EU (PAL) и PC так не заработают: код игры переком�
 
 ## Открытые вопросы
 
-- Сборка у автора идёт через PowerShell на Windows (`tools/build-quest.ps1`). На Маке её нужно повторить
-  (pwsh или свой bash-скрипт).
+- ~~Сборка на Маке~~: `tools/build-quest.sh` (2026-12-02). Перед ней `tools/regen.py game` (игра в `game/`,
+  можно ссылкой на `build/gamedata/stage`). Поверх wheel-APK: `--sdl build/wheel/SDL2/build-android/libSDL2.so
+  --keystore ~/.android/wheelvr-debug.keystore`.
