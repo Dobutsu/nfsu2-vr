@@ -42,7 +42,7 @@ def main():
         ('Okio 3.6.0 (Quest network transport), Copyright Square, Inc., https://github.com/square/okio', ROOT / 'src/community/vendor/android-licenses/okio-LICENSE.txt'),
         ('Kotlin standard library 1.9.10, Copyright JetBrains s.r.o. and contributors, https://github.com/JetBrains/kotlin', ROOT / 'src/community/vendor/android-licenses/kotlin-LICENSE.txt'),
         ('glslang', ROOT / 'build/deps/glslang/LICENSE.txt'),
-        ('LLVM / Android C++ runtime', args.ndk / 'toolchains/llvm/prebuilt/windows-x86_64/NOTICE'),
+        ('LLVM / Android C++ runtime', next((args.ndk / 'toolchains/llvm/prebuilt').glob('*/NOTICE'))),
     ]
     blocks = [
         'Need For Speed Underground 2 VR - Native runtime notices\n\n'
